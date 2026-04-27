@@ -1,0 +1,26 @@
+# ──────────────────────────────────────────────────────────────
+# IDS Project — Python Dependencies
+# Tested on Python 3.10+
+# Install: pip install -r requirements.txt
+# ──────────────────────────────────────────────────────────────
+
+# Data processing
+numpy>=1.24.0
+pandas>=2.0.0
+scikit-learn>=1.3.0
+
+# Phase 2 models
+xgboost>=2.0.0
+
+# Phase 2 explainability
+shap>=0.44.0
+
+# API backend (Phase 4)
+fastapi>=0.110.0
+uvicorn[standard]>=0.29.0
+
+# HTTP client (SSE testing)
+httpx>=0.27.0
+
+# Utilities
+joblib>=1.3.0

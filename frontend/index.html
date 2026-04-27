@@ -1,0 +1,1083 @@
+(<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>IDS — Intrusion Detection Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #f8f8f6;
+    --surface:   #ffffff;
+    --border:    rgba(0,0,0,0.10);
+    --text:      #1a1a18;
+    --muted:     #6b6b67;
+    --radius:    10px;
+    --danger:    #e24b4a;
+    --danger-bg: #fcebeb;
+    --success:   #3b6d11;
+    --success-bg:#eaf3de;
+    --warn:      #ba7517;
+    --warn-bg:   #faeeda;
+    --info:      #185fa5;
+    --info-bg:   #e6f1fb;
+    --critical:  #993c1d;
+    --critical-bg:#faece7;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:        #1a1a18;
+      --surface:   #242422;
+      --border:    rgba(255,255,255,0.10);
+      --text:      #e8e8e4;
+      --muted:     #888780;
+      --danger:    #f09595;
+      --danger-bg: #501313;
+      --success:   #97c459;
+      --success-bg:#173404;
+      --warn:      #ef9f27;
+      --warn-bg:   #412402;
+      --info:      #85b7eb;
+      --info-bg:   #042c53;
+      --critical:  #f0997b;
+      --critical-bg:#4a1b0c;
+    }
+  }
+
+  body {
+    font-family: system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.5;
+    min-height: 100vh;
+  }
+
+  /* ── Header ── */
+  header {
+    background: var(--surface);
+    border-bottom: 0.5px solid var(--border);
+    padding: 0 24px;
+    height: 52px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .header-left { display: flex; align-items: center; gap: 10px; }
+  .header-logo {
+    width: 28px; height: 28px; border-radius: 6px;
+    background: var(--danger); display: flex; align-items: center;
+    justify-content: center;
+  }
+  .header-logo svg { width: 16px; height: 16px; }
+  .header-title { font-size: 15px; font-weight: 500; }
+  .header-sub { font-size: 12px; color: var(--muted); margin-left: 2px; }
+  .header-right { display: flex; align-items: center; gap: 10px; }
+
+  /* ── Status pill ── */
+  .status-pill {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 12px; padding: 4px 10px;
+    border-radius: 100px; border: 0.5px solid var(--border);
+    background: var(--surface);
+  }
+  .status-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--muted);
+    transition: background 0.3s;
+  }
+  .status-dot.live { background: var(--danger); animation: pulse 1.4s infinite; }
+  .status-dot.ready { background: var(--success); }
+  @keyframes pulse {
+    0%,100% { opacity: 1; } 50% { opacity: 0.35; }
+  }
+
+  /* ── Buttons ── */
+  button {
+    cursor: pointer; font-size: 13px; font-weight: 500;
+    border-radius: 7px; border: 0.5px solid var(--border);
+    padding: 7px 16px; background: var(--surface); color: var(--text);
+    transition: background 0.15s, opacity 0.15s;
+  }
+  button:hover { background: var(--bg); }
+  button:active { opacity: 0.75; }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-primary {
+    background: var(--text); color: var(--surface);
+    border-color: transparent;
+  }
+  .btn-primary:hover { opacity: 0.85; background: var(--text); }
+  .btn-danger {
+    background: var(--danger-bg); color: var(--danger);
+    border-color: var(--danger);
+  }
+
+  /* ── Layout ── */
+  main { max-width: 1400px; margin: 0 auto; padding: 20px 20px 40px; }
+
+  /* ── Controls bar ── */
+  .controls {
+    background: var(--surface);
+    border: 0.5px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 18px;
+    display: flex; align-items: center; gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 18px;
+  }
+  .ctrl-group { display: flex; align-items: center; gap: 8px; }
+  .ctrl-label { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  input[type="number"] {
+    width: 72px; padding: 5px 8px; font-size: 13px;
+    border: 0.5px solid var(--border); border-radius: 6px;
+    background: var(--bg); color: var(--text);
+  }
+  input[type="range"] { width: 90px; }
+  .ctrl-val { font-size: 13px; min-width: 30px; }
+  .spacer { flex: 1; }
+
+  /* ── Metric cards ── */
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 10px; margin-bottom: 18px;
+  }
+  .metric-card {
+    background: var(--surface); border: 0.5px solid var(--border);
+    border-radius: var(--radius); padding: 14px 16px;
+  }
+  .metric-label { font-size: 11px; color: var(--muted); text-transform: uppercase;
+    letter-spacing: 0.05em; margin-bottom: 6px; }
+  .metric-value { font-size: 26px; font-weight: 500; line-height: 1; }
+  .metric-sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .metric-card.accent-danger .metric-value  { color: var(--danger); }
+  .metric-card.accent-success .metric-value { color: var(--success); }
+  .metric-card.accent-warn .metric-value    { color: var(--warn); }
+  .metric-card.accent-info .metric-value    { color: var(--info); }
+
+  /* ── Grid ── */
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px; margin-bottom: 14px;
+  }
+  .grid-3 {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 14px; margin-bottom: 14px;
+  }
+  @media (max-width: 900px) {
+    .grid-2, .grid-3 { grid-template-columns: 1fr; }
+  }
+
+  /* ── Cards ── */
+  .card {
+    background: var(--surface); border: 0.5px solid var(--border);
+    border-radius: var(--radius); overflow: hidden;
+  }
+  .card-header {
+    padding: 12px 16px; border-bottom: 0.5px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .card-title { font-size: 13px; font-weight: 500; }
+  .card-badge {
+    font-size: 11px; padding: 2px 8px; border-radius: 100px;
+    border: 0.5px solid var(--border); color: var(--muted);
+  }
+  .card-body { padding: 14px 16px; }
+
+  /* ── Live feed ── */
+  .feed {
+    height: 280px; overflow-y: auto;
+    font-family: 'SF Mono', 'Fira Mono', monospace; font-size: 12px;
+  }
+  .feed::-webkit-scrollbar { width: 4px; }
+  .feed::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+  .feed-row {
+    display: flex; align-items: center; gap: 8px;
+    padding: 5px 0; border-bottom: 0.5px solid var(--border);
+    animation: fadeIn 0.2s ease;
+  }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; } }
+  .feed-row:last-child { border-bottom: none; }
+  .feed-id { color: var(--muted); min-width: 42px; }
+  .feed-tag {
+    font-size: 10px; font-weight: 500; padding: 2px 7px;
+    border-radius: 4px; white-space: nowrap;
+  }
+  .tag-normal  { background: var(--success-bg); color: var(--success); }
+  .tag-attack  { background: var(--danger-bg);  color: var(--danger);  }
+  .tag-block   { background: var(--critical-bg);color: var(--critical);}
+  .tag-flag    { background: var(--warn-bg);    color: var(--warn);    }
+  .tag-skip    { background: var(--bg);         color: var(--muted);   }
+  .feed-conf  { color: var(--muted); min-width: 38px; text-align: right; }
+  .feed-sev   { min-width: 60px; font-size: 10px; }
+  .feed-correct { font-size: 11px; margin-left: auto; }
+  .correct-yes { color: var(--success); }
+  .correct-no  { color: var(--danger); }
+
+  /* ── Severity bar ── */
+  .sev-grid { display: flex; flex-direction: column; gap: 8px; padding: 4px 0; }
+  .sev-row { display: flex; align-items: center; gap: 10px; }
+  .sev-label { font-size: 12px; min-width: 60px; color: var(--muted); }
+  .sev-bar-track {
+    flex: 1; height: 8px; border-radius: 4px;
+    background: var(--bg); overflow: hidden;
+  }
+  .sev-bar-fill { height: 100%; border-radius: 4px; transition: width 0.4s ease; }
+  .sev-count { font-size: 12px; min-width: 28px; text-align: right; }
+  .sev-none     { background: var(--success); }
+  .sev-low      { background: var(--info); }
+  .sev-medium   { background: var(--warn); }
+  .sev-high     { background: var(--danger); }
+  .sev-critical { background: var(--critical); }
+
+  /* ── SHAP panel ── */
+  .shap-list { display: flex; flex-direction: column; gap: 6px; }
+  .shap-row { display: flex; align-items: center; gap: 8px; }
+  .shap-feat { font-size: 12px; min-width: 110px; color: var(--text);
+    font-family: 'SF Mono', monospace; }
+  .shap-track {
+    flex: 1; height: 10px; border-radius: 5px;
+    background: var(--bg); overflow: hidden;
+  }
+  .shap-fill-attack { background: var(--danger); }
+  .shap-fill-normal { background: var(--info); }
+  .shap-fill { height: 100%; border-radius: 5px; transition: width 0.5s ease; }
+  .shap-val { font-size: 11px; color: var(--muted); min-width: 46px; text-align: right; }
+
+  /* ── Accuracy bar ── */
+  .acc-display {
+    display: flex; align-items: baseline; gap: 8px; margin-bottom: 12px;
+  }
+  .acc-big { font-size: 36px; font-weight: 500; }
+  .acc-label { font-size: 13px; color: var(--muted); }
+  .acc-track {
+    width: 100%; height: 10px; border-radius: 5px;
+    background: var(--bg); overflow: hidden; margin-bottom: 10px;
+  }
+  .acc-fill {
+    height: 100%; border-radius: 5px;
+    background: var(--success);
+    transition: width 0.4s ease;
+  }
+
+  /* ── Logs table ── */
+  .logs-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  thead tr { border-bottom: 0.5px solid var(--border); }
+  th { text-align: left; padding: 6px 10px; color: var(--muted);
+    font-weight: 500; font-size: 11px; text-transform: uppercase;
+    letter-spacing: 0.04em; white-space: nowrap; }
+  td { padding: 6px 10px; border-bottom: 0.5px solid var(--border); }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: var(--bg); }
+  .logs-empty { text-align: center; color: var(--muted); padding: 24px; font-size: 13px; }
+
+  /* ── Progress bar (during sim) ── */
+  .progress-wrap {
+    height: 3px; background: var(--bg); border-radius: 2px; overflow: hidden;
+    margin-bottom: 14px;
+  }
+  .progress-fill {
+    height: 100%; border-radius: 2px; background: var(--danger);
+    transition: width 0.3s ease; width: 0%;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <div class="header-logo">
+      <svg viewBox="0 0 16 16" fill="none">
+        <path d="M8 2L14 5V11L8 14L2 11V5L8 2Z" stroke="white" stroke-width="1.2" fill="none"/>
+        <circle cx="8" cy="8" r="2" fill="white"/>
+      </svg>
+    </div>
+    <span class="header-title">IDS Dashboard</span>
+    <span class="header-sub">UNSW-NB15 · Random Forest</span>
+  </div>
+  <div class="header-right">
+    <div class="status-pill">
+      <div class="status-dot" id="status-dot"></div>
+      <span id="status-text">Idle</span>
+    </div>
+    <button onclick="resetSystem()" id="btn-reset">Reset</button>
+    <button class="btn-primary" onclick="startSimulation()" id="btn-run">Run detection</button>
+  </div>
+</header>
+
+<main>
+
+  <!-- Controls -->
+  <div class="controls">
+    <div class="ctrl-group">
+      <span class="ctrl-label">Packets</span>
+      <input type="number" id="ctrl-n" value="200" min="10" max="2000" step="10"/>
+    </div>
+    <div class="ctrl-group">
+      <span class="ctrl-label">Delay (s)</span>
+      <input type="range" id="ctrl-delay" min="0" max="0.5" step="0.01" value="0.05"
+        oninput="document.getElementById('ctrl-delay-val').textContent=parseFloat(this.value).toFixed(2)"/>
+      <span class="ctrl-val" id="ctrl-delay-val">0.05</span>
+    </div>
+    <div class="ctrl-group">
+      <span class="ctrl-label">Offset</span>
+      <input type="number" id="ctrl-offset" value="0" min="0" max="100000" step="100"/>
+    </div>
+    <div class="spacer"></div>
+    <div class="ctrl-group">
+      <span id="ctrl-progress-label" style="font-size:12px;color:var(--muted)">—</span>
+    </div>
+  </div>
+
+  <!-- Progress -->
+  <div class="progress-wrap">
+    <div class="progress-fill" id="progress-fill"></div>
+  </div>
+
+  <!-- Metric cards -->
+  <div class="metrics">
+    <div class="metric-card">
+      <div class="metric-label">Packets processed</div>
+      <div class="metric-value" id="m-total">0</div>
+      <div class="metric-sub">this session</div>
+    </div>
+    <div class="metric-card accent-danger">
+      <div class="metric-label">Attacks detected</div>
+      <div class="metric-value" id="m-attacks">0</div>
+      <div class="metric-sub" id="m-attacks-pct">0% of traffic</div>
+    </div>
+    <div class="metric-card accent-success">
+      <div class="metric-label">Live accuracy</div>
+      <div class="metric-value" id="m-accuracy">—</div>
+      <div class="metric-sub">actual vs predicted</div>
+    </div>
+    <div class="metric-card accent-warn">
+      <div class="metric-label">Packets blocked</div>
+      <div class="metric-value" id="m-blocked">0</div>
+      <div class="metric-sub">by response engine</div>
+    </div>
+    <div class="metric-card accent-info">
+      <div class="metric-label">Escalations</div>
+      <div class="metric-value" id="m-escalated">0</div>
+      <div class="metric-sub">high-severity repeat</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">False negatives</div>
+      <div class="metric-value" id="m-fn" style="color:var(--danger)">0</div>
+      <div class="metric-sub">missed attacks</div>
+    </div>
+  </div>
+
+  <!-- Row 1: live feed + accuracy + severity -->
+  <div class="grid-3">
+
+    <!-- Live packet feed -->
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Live packet feed</span>
+        <span class="card-badge" id="feed-count">0 packets</span>
+      </div>
+      <div class="card-body" style="padding:0">
+        <div class="feed" id="feed"></div>
+      </div>
+    </div>
+
+    <!-- Accuracy + severity stack -->
+    <div style="display:flex;flex-direction:column;gap:14px;">
+
+      <!-- Accuracy -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Live accuracy</span>
+        </div>
+        <div class="card-body">
+          <div class="acc-display">
+            <span class="acc-big" id="acc-big">—</span>
+            <span class="acc-label">correct predictions</span>
+          </div>
+          <div class="acc-track">
+            <div class="acc-fill" id="acc-fill" style="width:0%"></div>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted)">
+            <span id="acc-correct">Correct: 0</span>
+            <span id="acc-total">Total: 0</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Severity breakdown -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Severity breakdown</span>
+        </div>
+        <div class="card-body">
+          <div class="sev-grid" id="sev-grid">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Row 2: charts -->
+  <div class="grid-2" style="margin-bottom:14px">
+
+    <!-- Normal vs Attack over time -->
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Traffic classification over time</span>
+        <span class="card-badge">rolling window</span>
+      </div>
+      <div class="card-body">
+        <canvas id="chart-traffic" height="180"></canvas>
+      </div>
+    </div>
+
+    <!-- Confidence distribution -->
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Confidence distribution</span>
+        <span class="card-badge">attack packets only</span>
+      </div>
+      <div class="card-body">
+        <canvas id="chart-conf" height="180"></canvas>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Row 3: SHAP + actual vs predicted -->
+  <div class="grid-2" style="margin-bottom:14px">
+
+    <!-- SHAP feature importance -->
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">SHAP — last attack explanation</span>
+        <span class="card-badge" id="shap-packet-id">no attack yet</span>
+      </div>
+      <div class="card-body">
+        <div class="shap-list" id="shap-list">
+          <div style="color:var(--muted);font-size:13px;padding:8px 0">
+            SHAP values appear here after the first attack is detected.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Actual vs Predicted confusion -->
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Actual vs predicted</span>
+      </div>
+      <div class="card-body">
+        <canvas id="chart-confusion" height="180"></canvas>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Row 4: Logs table -->
+  <div class="card" style="margin-bottom:14px">
+    <div class="card-header">
+      <span class="card-title">Detection log</span>
+      <div style="display:flex;gap:8px">
+        <select id="log-filter" onchange="loadLogs()"
+          style="font-size:12px;padding:3px 8px;border:0.5px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text)">
+          <option value="">All</option>
+          <option value="Attack">Attacks only</option>
+          <option value="Normal">Normal only</option>
+        </select>
+        <button onclick="loadLogs()" style="font-size:12px;padding:4px 10px">Refresh</button>
+      </div>
+    </div>
+    <div class="card-body" style="padding:0">
+      <div class="logs-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Packet ID</th>
+              <th>Prediction</th>
+              <th>Actual</th>
+              <th>Correct</th>
+              <th>Confidence</th>
+              <th>Severity</th>
+              <th>Action</th>
+              <th>Top feature</th>
+              <th>Timestamp</th>
+            </tr>
+          </thead>
+          <tbody id="logs-body">
+            <tr><td colspan="9" class="logs-empty">Run detection to see logs</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Row 5: Blocked packets -->
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">Blocklist</span>
+      <span class="card-badge" id="blocked-count">0 blocked</span>
+    </div>
+    <div class="card-body" style="padding:0">
+      <div class="logs-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Packet ID</th>
+              <th>Severity</th>
+              <th>Confidence</th>
+              <th>Blocked at</th>
+            </tr>
+          </thead>
+          <tbody id="blocked-body">
+            <tr><td colspan="4" class="logs-empty">No packets blocked yet</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<script>
+const API = 'http://localhost:8000';
+
+/* ── State ── */
+let simRunning   = false;
+let eventSource  = null;
+let totalN       = 200;
+let correct      = 0;
+let totalDone    = 0;
+let totalAttacks = 0;
+let totalBlocked = 0;
+let escalated    = 0;
+let falseNeg     = 0;
+let feedCount    = 0;
+let sevCounts    = { NONE:0, LOW:0, MEDIUM:0, HIGH:0, CRITICAL:0 };
+
+/* ── Traffic chart data ── */
+const WINDOW = 40;
+let trafficNormal = [];
+let trafficAttack = [];
+let trafficLabels = [];
+let confBuckets   = [0,0,0,0,0]; /* 50-60, 60-70, 70-80, 80-90, 90-100 */
+
+/* ── Charts ── */
+let chartTraffic, chartConf, chartConf2;
+
+function initCharts() {
+  const fontColor = getComputedStyle(document.documentElement)
+    .getPropertyValue('--text').trim() || '#1a1a18';
+  const mutedColor = getComputedStyle(document.documentElement)
+    .getPropertyValue('--muted').trim() || '#6b6b67';
+
+  const base = {
+    responsive: true,
+    maintainAspectRatio: true,
+    plugins: { legend: { display: true, labels: { color: mutedColor, font: { size: 11 } } } },
+    scales: {
+      x: { ticks: { color: mutedColor, font: { size: 10 } }, grid: { color: 'rgba(128,128,128,0.1)' } },
+      y: { ticks: { color: mutedColor, font: { size: 10 } }, grid: { color: 'rgba(128,128,128,0.1)' } }
+    }
+  };
+
+  /* Traffic line chart */
+  chartTraffic = new Chart(document.getElementById('chart-traffic'), {
+    type: 'line',
+    data: {
+      labels: trafficLabels,
+      datasets: [
+        {
+          label: 'Normal', data: trafficNormal,
+          borderColor: '#3b6d11', backgroundColor: 'rgba(59,109,17,0.08)',
+          tension: 0.3, fill: true, pointRadius: 0
+        },
+        {
+          label: 'Attack', data: trafficAttack,
+          borderColor: '#e24b4a', backgroundColor: 'rgba(226,75,74,0.08)',
+          tension: 0.3, fill: true, pointRadius: 0
+        }
+      ]
+    },
+    options: { ...base }
+  });
+
+  /* Confidence histogram */
+  chartConf = new Chart(document.getElementById('chart-conf'), {
+    type: 'bar',
+    data: {
+      labels: ['50–60%','60–70%','70–80%','80–90%','90–100%'],
+      datasets: [{
+        label: 'Attack confidence',
+        data: confBuckets,
+        backgroundColor: [
+          'rgba(186,117,23,0.7)',
+          'rgba(210,90,48,0.7)',
+          'rgba(226,75,74,0.7)',
+          'rgba(200,55,55,0.7)',
+          'rgba(153,60,29,0.7)',
+        ],
+        borderRadius: 4,
+      }]
+    },
+    options: {
+      ...base,
+      plugins: { ...base.plugins, legend: { display: false } },
+    }
+  });
+
+  /* Confusion doughnut */
+  chartConf2 = new Chart(document.getElementById('chart-confusion'), {
+    type: 'doughnut',
+    data: {
+      labels: ['True Positive','True Negative','False Positive','False Negative'],
+      datasets: [{
+        data: [0,0,0,0],
+        backgroundColor: ['#3b6d11','#185fa5','#ba7517','#e24b4a'],
+        borderWidth: 0,
+        hoverOffset: 4,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: true,
+      cutout: '62%',
+      plugins: {
+        legend: { position: 'bottom', labels: { color: mutedColor, font:{size:11}, padding:10 } }
+      }
+    }
+  });
+}
+
+/* ── Confusion matrix counters ── */
+let cm = { tp:0, tn:0, fp:0, fn:0 };
+
+function updateCM(result) {
+  const actual = result.actual_label;
+  const pred   = result.label;
+  if      (actual===1 && pred===1) cm.tp++;
+  else if (actual===0 && pred===0) cm.tn++;
+  else if (actual===0 && pred===1) cm.fp++;
+  else if (actual===1 && pred===0) { cm.fn++; falseNeg++; }
+  chartConf2.data.datasets[0].data = [cm.tp, cm.tn, cm.fp, cm.fn];
+  chartConf2.update('none');
+}
+
+/* ── Start simulation ── */
+function startSimulation() {
+  if (simRunning) return;
+
+  const n      = parseInt(document.getElementById('ctrl-n').value) || 200;
+  const delay  = parseFloat(document.getElementById('ctrl-delay').value) || 0.05;
+  const offset = parseInt(document.getElementById('ctrl-offset').value) || 0;
+  totalN = n;
+
+  /* Reset local state */
+  correct=0; totalDone=0; totalAttacks=0; totalBlocked=0;
+  escalated=0; falseNeg=0; feedCount=0;
+  trafficNormal=[]; trafficAttack=[]; trafficLabels=[];
+  confBuckets=[0,0,0,0,0];
+  cm={tp:0,tn:0,fp:0,fn:0};
+  sevCounts={NONE:0,LOW:0,MEDIUM:0,HIGH:0,CRITICAL:0};
+
+  document.getElementById('feed').innerHTML = '';
+  chartTraffic.data.labels   = trafficLabels;
+  chartTraffic.data.datasets[0].data = trafficNormal;
+  chartTraffic.data.datasets[1].data = trafficAttack;
+  chartTraffic.update('none');
+  chartConf.data.datasets[0].data = confBuckets;
+  chartConf.update('none');
+  updateMetrics();
+  renderSevGrid();
+
+  /* UI state */
+  simRunning = true;
+  setStatus('live', 'Streaming...');
+  document.getElementById('btn-run').disabled = true;
+  document.getElementById('btn-reset').disabled = true;
+
+  const url = `${API}/simulate?n=${n}&delay=${delay}&offset=${offset}`;
+  eventSource = new EventSource(url);
+
+  eventSource.onmessage = function(e) {
+    const data = JSON.parse(e.data);
+    handleEvent(data);
+  };
+
+  eventSource.onerror = function() {
+    setStatus('', 'Connection error');
+    stopSimulation();
+  };
+}
+
+/* ── Handle one SSE event ── */
+function handleEvent(data) {
+  if (data.type === 'stream_end' || data.type === 'done') {
+    stopSimulation();
+    if (data.type === 'done') {
+      setStatus('ready', `Done — ${data.total_processed} packets`);
+      document.getElementById('ctrl-progress-label').textContent =
+        `Final accuracy: ${(data.final_accuracy * 100).toFixed(1)}%`;
+    }
+    loadLogs();
+    loadBlocked();
+    return;
+  }
+
+  if (data.type === 'skipped') {
+    appendFeed({
+      packet_id: data.packet_id, prediction: 'Skipped',
+      confidence: 0, severity: 'NONE', action: 'SKIP',
+      is_correct: true, actual: '—'
+    });
+    return;
+  }
+
+  if (data.type === 'error') return;
+
+  /* Normal packet event */
+  totalDone    = data.total_processed;
+  totalAttacks = data.total_attacks;
+  totalBlocked = data.total_blocked;
+  if (data.is_correct) correct++;
+  if (data.escalated)  escalated++;
+
+  sevCounts[data.severity] = (sevCounts[data.severity] || 0) + 1;
+
+  /* Traffic chart */
+  const label = `#${data.packet_id}`;
+  trafficLabels.push(label);
+  trafficNormal.push(data.label === 0 ? 1 : 0);
+  trafficAttack.push(data.label === 1 ? 1 : 0);
+  if (trafficLabels.length > WINDOW) {
+    trafficLabels.shift(); trafficNormal.shift(); trafficAttack.shift();
+  }
+  chartTraffic.data.labels = trafficLabels;
+  chartTraffic.update('none');
+
+  /* Confidence histogram — attacks only */
+  if (data.label === 1) {
+    const pct = data.attack_prob * 100;
+    const bucket = Math.min(Math.floor((pct - 50) / 10), 4);
+    if (bucket >= 0) {
+      confBuckets[bucket]++;
+      chartConf.data.datasets[0].data = confBuckets;
+      chartConf.update('none');
+    }
+  }
+
+  /* SHAP panel — update on attacks */
+  if (data.label === 1 && data.shap_top5 && data.shap_top5.length > 0) {
+    renderShap(data.shap_top5, data.packet_id);
+  }
+
+  /* Confusion matrix */
+  updateCM(data);
+
+  /* Feed */
+  appendFeed(data);
+
+  /* Metrics */
+  updateMetrics();
+  renderSevGrid();
+
+  /* Progress */
+  const pct = Math.min((totalDone / totalN) * 100, 100);
+  document.getElementById('progress-fill').style.width = pct + '%';
+  document.getElementById('ctrl-progress-label').textContent =
+    `${totalDone} / ${totalN} — acc ${(data.live_accuracy * 100).toFixed(1)}%`;
+}
+
+/* ── Append to live feed ── */
+const MAX_FEED = 120;
+function appendFeed(data) {
+  feedCount++;
+  const feed = document.getElementById('feed');
+
+  const tag     = data.action === 'SKIP'    ? 'tag-skip'   :
+                  data.action === 'BLOCK'   ? 'tag-block'  :
+                  data.action === 'ESCALATE'? 'tag-block'  :
+                  data.action === 'FLAG'    ? 'tag-flag'   :
+                  data.label  === 1         ? 'tag-attack' : 'tag-normal';
+
+  const label   = data.action === 'BLOCK'   ? 'BLOCK'  :
+                  data.action === 'ESCALATE'? 'ESC'    :
+                  data.action === 'FLAG'    ? 'FLAG'   :
+                  data.action === 'SKIP'    ? 'SKIP'   :
+                  data.prediction;
+
+  const sev     = data.severity !== 'NONE' ? `<span style="color:var(--${
+    data.severity === 'CRITICAL' ? 'critical' :
+    data.severity === 'HIGH'     ? 'danger'   :
+    data.severity === 'MEDIUM'   ? 'warn'     : 'info'
+  })">${data.severity}</span>` : '';
+
+  const ok      = data.action === 'SKIP' ? '' :
+                  data.is_correct
+                  ? '<span class="feed-correct correct-yes">✓</span>'
+                  : '<span class="feed-correct correct-no">✗</span>';
+
+  const conf    = data.confidence > 0
+                  ? (data.confidence * 100).toFixed(0) + '%' : '';
+
+  const row = document.createElement('div');
+  row.className = 'feed-row';
+  row.innerHTML = `
+    <span class="feed-id">#${data.packet_id}</span>
+    <span class="feed-tag ${tag}">${label}</span>
+    <span class="feed-sev">${sev}</span>
+    <span class="feed-conf">${conf}</span>
+    ${ok}
+  `;
+
+  feed.insertBefore(row, feed.firstChild);
+
+  /* Trim old rows */
+  while (feed.children.length > MAX_FEED) {
+    feed.removeChild(feed.lastChild);
+  }
+
+  document.getElementById('feed-count').textContent = feedCount + ' packets';
+}
+
+/* ── Update metric cards ── */
+function updateMetrics() {
+  document.getElementById('m-total').textContent     = totalDone;
+  document.getElementById('m-attacks').textContent   = totalAttacks;
+  document.getElementById('m-blocked').textContent   = totalBlocked;
+  document.getElementById('m-escalated').textContent = escalated;
+  document.getElementById('m-fn').textContent        = falseNeg;
+
+  const pct = totalDone > 0
+    ? ((totalAttacks / totalDone) * 100).toFixed(1) + '% of traffic'
+    : '0% of traffic';
+  document.getElementById('m-attacks-pct').textContent = pct;
+
+  if (totalDone > 0) {
+    const acc = (correct / totalDone * 100).toFixed(1) + '%';
+    document.getElementById('m-accuracy').textContent = acc;
+    document.getElementById('acc-big').textContent    = acc;
+    document.getElementById('acc-fill').style.width   = (correct / totalDone * 100) + '%';
+    document.getElementById('acc-correct').textContent = 'Correct: ' + correct;
+    document.getElementById('acc-total').textContent   = 'Total: ' + totalDone;
+  }
+}
+
+/* ── Severity grid ── */
+function renderSevGrid() {
+  const total = Object.values(sevCounts).reduce((a,b)=>a+b,0) || 1;
+  const items = [
+    { key:'NONE',     label:'None',     cls:'sev-none'     },
+    { key:'LOW',      label:'Low',      cls:'sev-low'      },
+    { key:'MEDIUM',   label:'Medium',   cls:'sev-medium'   },
+    { key:'HIGH',     label:'High',     cls:'sev-high'     },
+    { key:'CRITICAL', label:'Critical', cls:'sev-critical' },
+  ];
+  const grid = document.getElementById('sev-grid');
+  grid.innerHTML = items.map(item => {
+    const count = sevCounts[item.key] || 0;
+    const pct   = (count / total * 100).toFixed(1);
+    return `
+      <div class="sev-row">
+        <span class="sev-label">${item.label}</span>
+        <div class="sev-bar-track">
+          <div class="sev-bar-fill ${item.cls}" style="width:${pct}%"></div>
+        </div>
+        <span class="sev-count">${count}</span>
+      </div>`;
+  }).join('');
+}
+
+/* ── SHAP panel ── */
+function renderShap(shap5, packetId) {
+  const maxVal = Math.max(...shap5.map(s => s.importance), 0.0001);
+  document.getElementById('shap-packet-id').textContent = `pkt #${packetId}`;
+  document.getElementById('shap-list').innerHTML = shap5.map((s, i) => {
+    const pct   = (s.importance / maxVal * 100).toFixed(1);
+    const cls   = s.direction === 'attack' ? 'shap-fill-attack' : 'shap-fill-normal';
+    return `
+      <div class="shap-row">
+        <span class="shap-feat">${i+1}. ${s.feature}</span>
+        <div class="shap-track">
+          <div class="shap-fill ${cls}" style="width:${pct}%"></div>
+        </div>
+        <span class="shap-val">${s.importance.toFixed(4)}</span>
+      </div>`;
+  }).join('');
+}
+
+/* ── Status helpers ── */
+function setStatus(state, text) {
+  const dot  = document.getElementById('status-dot');
+  const span = document.getElementById('status-text');
+  dot.className  = 'status-dot' + (state ? ' ' + state : '');
+  span.textContent = text;
+}
+
+function stopSimulation() {
+  simRunning = false;
+  if (eventSource) { eventSource.close(); eventSource = null; }
+  document.getElementById('btn-run').disabled   = false;
+  document.getElementById('btn-reset').disabled = false;
+  document.getElementById('progress-fill').style.width = '100%';
+  setTimeout(() => {
+    document.getElementById('progress-fill').style.width = '0%';
+  }, 1200);
+}
+
+/* ── Reset system ── */
+async function resetSystem() {
+  if (simRunning) { stopSimulation(); }
+  try {
+    await fetch(`${API}/reset`, { method: 'POST' });
+  } catch(e) {}
+  /* Reset local counters */
+  correct=0; totalDone=0; totalAttacks=0; totalBlocked=0;
+  escalated=0; falseNeg=0; feedCount=0;
+  trafficNormal=[]; trafficAttack=[]; trafficLabels=[];
+  confBuckets=[0,0,0,0,0];
+  cm={tp:0,tn:0,fp:0,fn:0};
+  sevCounts={NONE:0,LOW:0,MEDIUM:0,HIGH:0,CRITICAL:0};
+
+  document.getElementById('feed').innerHTML = '';
+  document.getElementById('feed-count').textContent = '0 packets';
+  document.getElementById('ctrl-progress-label').textContent = '—';
+  document.getElementById('shap-packet-id').textContent = 'no attack yet';
+  document.getElementById('shap-list').innerHTML =
+    '<div style="color:var(--muted);font-size:13px;padding:8px 0">SHAP values appear here after the first attack is detected.</div>';
+
+  chartTraffic.data.labels = [];
+  chartTraffic.data.datasets[0].data = [];
+  chartTraffic.data.datasets[1].data = [];
+  chartTraffic.update();
+  chartConf.data.datasets[0].data = [0,0,0,0,0];
+  chartConf.update();
+  chartConf2.data.datasets[0].data = [0,0,0,0];
+  chartConf2.update();
+
+  updateMetrics();
+  renderSevGrid();
+  setStatus('', 'Idle');
+
+  document.getElementById('logs-body').innerHTML =
+    '<tr><td colspan="9" class="logs-empty">Run detection to see logs</td></tr>';
+  document.getElementById('blocked-body').innerHTML =
+    '<tr><td colspan="4" class="logs-empty">No packets blocked yet</td></tr>';
+  document.getElementById('blocked-count').textContent = '0 blocked';
+}
+
+/* ── Load logs from DB ── */
+async function loadLogs() {
+  const filter = document.getElementById('log-filter').value;
+  const url    = `${API}/logs?limit=50${filter ? '&filter=' + filter : ''}`;
+  try {
+    const res  = await fetch(url);
+    const data = await res.json();
+    renderLogs(data.logs || []);
+  } catch(e) {}
+}
+
+function renderLogs(logs) {
+  const tbody = document.getElementById('logs-body');
+  if (!logs.length) {
+    tbody.innerHTML = '<tr><td colspan="9" class="logs-empty">No logs yet</td></tr>';
+    return;
+  }
+  tbody.innerHTML = logs.map(r => {
+    const predColor = r.prediction === 'Attack' ? 'var(--danger)' : 'var(--success)';
+    const okMark    = r.is_correct ? '✓' : '✗';
+    const okColor   = r.is_correct ? 'var(--success)' : 'var(--danger)';
+    const ts        = r.timestamp ? r.timestamp.substring(11,19) : '—';
+    return `<tr>
+      <td style="color:var(--muted)">#${r.packet_id}</td>
+      <td style="color:${predColor};font-weight:500">${r.prediction}</td>
+      <td>${r.actual_label === 1 ? 'Attack' : 'Normal'}</td>
+      <td style="color:${okColor}">${okMark}</td>
+      <td>${(r.confidence * 100).toFixed(1)}%</td>
+      <td>${r.severity}</td>
+      <td>${r.action}</td>
+      <td style="color:var(--muted);font-family:monospace;font-size:11px">${r.shap_top1 || '—'}</td>
+      <td style="color:var(--muted)">${ts}</td>
+    </tr>`;
+  }).join('');
+}
+
+/* ── Load blocklist ── */
+async function loadBlocked() {
+  try {
+    const res  = await fetch(`${API}/blocked`);
+    const data = await res.json();
+    renderBlocked(data.blocked || []);
+    document.getElementById('blocked-count').textContent = (data.total || 0) + ' blocked';
+  } catch(e) {}
+}
+
+function renderBlocked(rows) {
+  const tbody = document.getElementById('blocked-body');
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="4" class="logs-empty">No packets blocked yet</td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows.map(r => {
+    const ts = r.blocked_at ? r.blocked_at.substring(11,19) : '—';
+    return `<tr>
+      <td style="color:var(--muted)">#${r.packet_id}</td>
+      <td style="color:var(--danger)">${r.severity}</td>
+      <td>${(r.confidence * 100).toFixed(1)}%</td>
+      <td style="color:var(--muted)">${ts}</td>
+    </tr>`;
+  }).join('');
+}
+
+/* ── Poll stats while idle ── */
+async function pollStats() {
+  if (simRunning) return;
+  try {
+    const res  = await fetch(`${API}/stats`);
+    const data = await res.json();
+    if (data.total_packets > 0 && !simRunning) {
+      document.getElementById('m-total').textContent     = data.total_packets;
+      document.getElementById('m-attacks').textContent   = data.total_attacks;
+      document.getElementById('m-blocked').textContent   = data.total_blocked;
+      document.getElementById('m-escalated').textContent = data.total_escalated;
+      document.getElementById('m-accuracy').textContent  = (data.accuracy*100).toFixed(1)+'%';
+    }
+  } catch(e) {}
+}
+
+/* ── Check backend health on load ── */
+async function checkHealth() {
+  try {
+    const res  = await fetch(`${API}/health`);
+    const data = await res.json();
+    if (data.status === 'ok') {
+      setStatus('ready', 'Ready');
+    } else {
+      setStatus('', 'Backend degraded');
+    }
+  } catch(e) {
+    setStatus('', 'Backend offline');
+  }
+}
+
+/* ── Init ── */
+document.addEventListener('DOMContentLoaded', () => {
+  initCharts();
+  renderSevGrid();
+  checkHealth();
+  setInterval(pollStats, 6000);
+});
+</script>
+</body>
+</html>

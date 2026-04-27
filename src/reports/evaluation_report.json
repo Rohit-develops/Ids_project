@@ -1,0 +1,53 @@
+{
+  "generated_at": "2026-04-26T13:49:53.872852",
+  "models": {
+    "random_forest": {
+      "model_name": "random_forest",
+      "accuracy": 0.9014,
+      "precision": 0.8632,
+      "recall": 0.9754,
+      "f1_score": 0.9159,
+      "roc_auc": 0.9843,
+      "confusion_matrix": [
+        [
+          29995,
+          7005
+        ],
+        [
+          1114,
+          44218
+        ]
+      ],
+      "true_positives": 44218,
+      "true_negatives": 29995,
+      "false_positives": 7005,
+      "false_negatives": 1114,
+      "classification_report": "              precision    recall  f1-score   support\n\n      Normal       0.96      0.81      0.88     37000\n      Attack       0.86      0.98      0.92     45332\n\n    accuracy                           0.90     82332\n   macro avg       0.91      0.89      0.90     82332\nweighted avg       0.91      0.90      0.90     82332\n",
+      "train_time_sec": 51.46
+    },
+    "xgboost": {
+      "model_name": "xgboost",
+      "accuracy": 0.9044,
+      "precision": 0.8745,
+      "recall": 0.9649,
+      "f1_score": 0.9175,
+      "roc_auc": 0.9841,
+      "confusion_matrix": [
+        [
+          30725,
+          6275
+        ],
+        [
+          1593,
+          43739
+        ]
+      ],
+      "true_positives": 43739,
+      "true_negatives": 30725,
+      "false_positives": 6275,
+      "false_negatives": 1593,
+      "classification_report": "              precision    recall  f1-score   support\n\n      Normal       0.95      0.83      0.89     37000\n      Attack       0.87      0.96      0.92     45332\n\n    accuracy                           0.90     82332\n   macro avg       0.91      0.90      0.90     82332\nweighted avg       0.91      0.90      0.90     82332\n",
+      "train_time_sec": 14.47
+    }
+  }
+}
